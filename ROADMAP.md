@@ -21,6 +21,17 @@ The versions below are proposed checkpoints. Start with the first item and use t
 - [ ] **Later · Refine diagnostics where real exports expose ambiguity.** Compare text, Markdown and JSON for an incomplete export, a mixed attempt and a failed job. Acceptance check: a maintainer can tell which input to fix from the report, and existing JSON consumers retain their result fields and exit codes.
 - [ ] **Later · Evaluate explicit required-step evidence.** Start only if users need to catch skipped steps within successful jobs and the REST exports carry enough step identity and conclusion data. Acceptance check: a successful job with a skipped required step fails the opt-in check, and missing step data is reported as unavailable. Individual test execution still needs independent evidence such as a test report.
 
+## Research / validation backlog
+
+Research these before adding features. Capture reproducible fixtures, source links, tradeoffs, and a short build/drop decision in this roadmap.
+
+- [ ] **Partial reruns in GitHub Actions.** Compare full and partial attempt exports from a public test workflow. Check which job IDs, step conclusions and attempts appear, including cancelled siblings. Build support only for identities that the API proves; otherwise document the unsupported case.
+- [ ] **Easy requirements authoring.** Try a static names-only manifest against a complex include/exclude matrix, matrix expressions, and renamed jobs. Ask whether independently declaring required names is genuinely less work than reading the GitHub UI. Keep explicit configuration if derived names could hide missing work.
+- [ ] **Required steps and test-count evidence.** Inspect official API step results and JUnit examples from multiple runners. Decide whether an opt-in requirement can distinguish a successful job with skipped tests from completed tests, without pretending a conclusion proves scope. Build only an evidence-bound check; reject aggregate guesses.
+- [ ] **GitHub Actions integration versus existing metrics tools.** Compare `gh api`, job summaries, native required checks, self-hosted queue tools and release evidence gates. Try a copyable public fixture and measure setup effort. Prefer a short example over a custom Action unless repeat usage justifies maintenance.
+- [ ] **Browser report viewer.** Test whether the current Markdown/JSON report is enough for users reviewing releases. If they need a viewer, prototype a static local-only reader with escaped job names; drop if it adds no real decision value.
+- [ ] **Coverage limits and privacy.** Exercise more than 100 jobs, mixed attempts, unexpected status, oversized pages, and names containing punctuation or private identifiers. Document what the report omits; only claim coverage supported by fixtures.
+
 ## Deferred / out of scope
 
 - [ ] **macOS runner verification.** The cancelled macOS example is synthetic. Claim support after a real macOS job runs the full suite and verifies the installed console command and summary output.
