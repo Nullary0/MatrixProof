@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.6.0 (development)
+## 0.6.0
 
 Reuse job and step requirements in a manifest object with explicit run identity flags. The array manifest and combined config still work. The inactive Actions example accepts either manifest format.
 

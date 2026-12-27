@@ -2,11 +2,9 @@
 
 Check whether every required GitHub Actions job succeeded on the commit and run attempt you meant to test. MatrixProof compares two local JSON files. It runs offline with Python's standard library and needs no GitHub token.
 
-This is the development preview on `dev`, not a tagged release. The `beta` branch holds reviewed candidates; `main` is reserved for stable versions.
-
 ## Try it
 
-Use Python 3.12 or 3.13. Download the [dev ZIP](https://github.com/Nullary0/MatrixProof/archive/refs/heads/dev.zip), unzip it and open a terminal in the folder containing `matrixproof.py`. If your computer calls Python `py` or `python3`, use that command in place of `python`.
+Use Python 3.12 or 3.13. Download the [v0.6.0 ZIP](https://github.com/Nullary0/MatrixProof/archive/refs/tags/v0.6.0.zip), unzip it and open a terminal in the folder containing `matrixproof.py`. If your computer calls Python `py` or `python3`, use that command in place of `python`.
 
 Run the four-job example.
 
