@@ -163,3 +163,68 @@ class CommandTests(unittest.TestCase):
                 self.assertEqual(report["result"], "error")
                 self.assertNotIn("private", report["error"])
         self.assertIn("cannot read", self.invoke(2, "required.json", path))
+
+    def test_public_run_pages(self):
+        output = self.invoke(0, "run-52057576523.json", "pages.json", "--json")
+        report = json.loads(output)
+        self.assertEqual(report["passed"], 4)
+        self.assertEqual(report["expected"]["run_id"], 52057576523)
+
+    def test_oversize_and_malformed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "jobs.json"
+            with path.open("wb") as stream:
+                stream.truncate(mp.MAX_BYTES + 1)
+            self.assertIn("byte limit", self.invoke(2, "required.json", path))
+            path.write_text("[{")
+            self.assertIn("line 1, column 3", self.invoke(2, "required.json", path))
+
+
+class PageTests(unittest.TestCase):
+    def setUp(self):
+        self.config = example("required.json")
+        self.export = example("passing.json")
+        jobs = self.export["jobs"]
+        self.pages = [dict(total_count=4, jobs=jobs[:2]), dict(total_count=4, jobs=jobs[2:])]
+
+    def test_order_and_single_page_compatibility(self):
+        expected = mp.audit(self.config, self.export)
+        for pages in ([self.export], self.pages, self.pages[::-1]):
+            self.assertEqual(mp.audit(self.config, pages), expected)
+
+    def test_missing_page_with_all_required_jobs_visible(self):
+        self.config["required_jobs"] = self.config["required_jobs"][:2]
+        with self.assertRaisesRegex(mp.InputError, "2 of 4"):
+            mp.audit(self.config, self.pages[:1])
+
+    def test_malformed_and_inconsistent_pages(self):
+        for second in (None, [], {}, {"jobs": []}, dict(self.pages[1], total_count=3),
+                       dict(self.pages[1], total_count=4.0), dict(total_count=4, jobs=[])):
+            with self.subTest(page=second), self.assertRaises(mp.InputError):
+                mp.audit(self.config, [self.pages[0], second])
+
+    def test_repeated_page(self):
+        with self.assertRaisesRegex(mp.InputError, "repeats job id"):
+            mp.audit(self.config, [self.pages[0]] * 2)
+
+    def test_duplicate_name_across_pages(self):
+        self.pages[1]["jobs"][0]["name"] = self.config["required_jobs"][0]
+        report = mp.audit(self.config, self.pages)
+        self.assertEqual(report["required"][0]["result"], "duplicate")
+        self.assertEqual(report["result"], "fail")
+
+    def test_wrong_identity_on_later_page(self):
+        job = self.pages[1]["jobs"][0]
+        for field, value in (("head_sha", "a" * 40), ("run_id", 1), ("run_attempt", 1)):
+            original = job[field]
+            job[field] = value
+            with self.assertRaisesRegex(mp.InputError, field):
+                mp.audit(self.config, self.pages)
+            job[field] = original
+
+    def test_partial_rerun_is_missing_other_required_jobs(self):
+        rerun = {"total_count": 2, "jobs": self.pages[0]["jobs"]}
+        report = mp.audit(self.config, [rerun])
+        self.assertEqual(report["result"], "fail")
+        self.assertEqual([r["result"] for r in report["required"]],
+                         ["success", "success", "missing", "missing"])

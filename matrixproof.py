@@ -6,7 +6,8 @@ import re
 from collections import defaultdict
 from pathlib import Path
 
-VERSION = "0.1.0"
+VERSION = "0.2.0"
+MAX_BYTES = 16 * 1024 * 1024
 BINDING = ("run_id", "run_attempt", "head_sha")
 ACTIVE = {"queued", "in_progress", "waiting", "pending", "requested"}
 CONCLUSIONS = {
@@ -34,15 +35,21 @@ def reject_constant(_):
 
 def read_json(path, label):
     try:
+        with path.open("rb") as stream:
+            data = stream.read(MAX_BYTES + 1)
+        if len(data) > MAX_BYTES:
+            raise InputError(f"exceeds the {MAX_BYTES}-byte limit")
         return json.loads(
-            path.read_text(encoding="utf-8-sig"),
+            data.decode("utf-8-sig"),
             object_pairs_hook=unique_object,
             parse_constant=reject_constant,
         )
     except OSError as exc:
         raise InputError(f"cannot read {label}") from exc
     except InputError as exc:
-        raise InputError(f"{label} contains a {exc}") from exc
+        raise InputError(f"{label}: {exc}") from exc
+    except json.JSONDecodeError as exc:
+        raise InputError(f"{label}: invalid JSON at line {exc.lineno}, column {exc.colno}") from exc
     except (ValueError, RecursionError) as exc:
         raise InputError(f"{label} must contain valid UTF-8 JSON") from exc
 
@@ -67,18 +74,33 @@ def check_config(config):
         raise InputError("duplicate name in required_jobs")
 
 
-def index_jobs(export, config):
-    if not isinstance(export, dict) or not isinstance(export.get("jobs"), list):
-        raise InputError("expected a GitHub REST object with a jobs array")
-    total = export.get("total_count")
-    if type(total) is not int or total < 0:
-        raise InputError("total_count must be a nonnegative integer")
-    if total != len(export["jobs"]):
-        raise InputError(f"incomplete or inconsistent export ({len(export['jobs'])} of {total} jobs)")
+def collect_jobs(export):
+    pages = export if isinstance(export, list) else [export]
+    if not pages:
+        raise InputError("expected at least one REST page")
+    jobs = []
+    total = None
+    for number, page in enumerate(pages, 1):
+        if not isinstance(page, dict) or not isinstance(page.get("jobs"), list):
+            raise InputError(f"page {number} needs a jobs array")
+        count = page.get("total_count")
+        if type(count) is not int or count < 0:
+            raise InputError(f"page {number} needs a nonnegative integer total_count")
+        if total is not None and count != total:
+            raise InputError(f"page {number} total_count differs from page 1")
+        total = count
+        if len(pages) > 1 and not page["jobs"]:
+            raise InputError(f"unexpected empty page {number}")
+        jobs.extend(page["jobs"])
+    if total != len(jobs):
+        raise InputError(f"incomplete or inconsistent export ({len(jobs)} of {total} jobs)")
+    return jobs
 
+
+def index_jobs(export, config):
     groups = defaultdict(list)
     seen = set()
-    for i, job in enumerate(export["jobs"]):
+    for i, job in enumerate(collect_jobs(export)):
         row = f"jobs[{i}]"
         if not isinstance(job, dict) or not valid_name(job.get("name")):
             raise InputError(f"{row} needs a printable job name")
@@ -159,7 +181,7 @@ def render(report):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("config", type=Path, help="expected run and required job names (JSON)")
-    parser.add_argument("jobs", type=Path, help="complete REST jobs response (JSON)")
+    parser.add_argument("jobs", type=Path, help="REST jobs object or array of pages (JSON)")
     parser.add_argument("--json", action="store_true", help="write a JSON report")
     parser.add_argument("--version", action="version", version=f"MatrixProof {VERSION}")
     args = parser.parse_args()

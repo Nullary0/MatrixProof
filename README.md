@@ -55,6 +55,12 @@ If you need to download public evidence, replace the uppercase placeholders in t
 curl -fL "https://api.github.com/repos/OWNER/REPO/actions/runs/RUN_ID/attempts/ATTEMPT/jobs?per_page=100" -o jobs.json
 ```
 
+For runs with more than 100 jobs, use a signed-in [GitHub CLI](https://cli.github.com/manual/gh_api) that supports `--slurp`. The two flags together save all the response objects in one JSON array. Without `--slurp`, successive JSON objects won't form a valid input file.
+
+```sh
+gh api --paginate --slurp "repos/OWNER/REPO/actions/runs/RUN_ID/attempts/ATTEMPT/jobs?per_page=100" > jobs.json
+```
+
 Run the check locally. Add `--json` for machine-readable output.
 
 ```sh
@@ -74,9 +80,21 @@ Try `python matrixproof.py examples/required.json examples/gaps.json --json` to 
 
 Extra jobs appear separately and cannot satisfy a requirement. A failed extra job leaves the required-job result unchanged. Invalid evidence anywhere in the export stops the check.
 
-## Input limits in 0.1.0
+## Check a paginated export
 
-- Provide one UTF-8 JSON object with `total_count` equal to the length of `jobs`. GitHub returns at most 100 jobs per page. For larger runs, combine all pages from the same attempt first, keeping the original total. A single partial page, an array of pages and `gh run view --json jobs` are unsupported.
+Try the saved pages from [our four-job run](https://github.com/Nullary0/MatrixProof/actions/runs/52057576523). We requested two jobs per page and retained only the fields MatrixProof reads.
+
+```sh
+python matrixproof.py examples/run-52057576523.json examples/pages.json
+```
+
+Expect `PASS  4/4 required jobs`. Each page reports `total_count` of 4. If you supply only the first page, MatrixProof reports an incomplete export and exits 2.
+
+A partial rerun is different. If the selected attempt includes just two jobs and its export accounts for both, the other two required jobs are missing (exit 1). Adding jobs from the first attempt causes an input error (exit 2). Audit each attempt separately.
+
+## Input limits in 0.2.0
+
+- Each file must be UTF-8 JSON up to 16 MiB. Use one REST response object or a nonempty array of pages. All pages must agree on `total_count`, and the combined number of jobs must match it. Job IDs must be unique across pages. An empty result is valid as one page with zero jobs. `gh run view --json jobs` lacks required fields.
 - Each job needs a positive unique integer `id`, a printable `name`, `run_id`, `run_attempt`, `head_sha`, `status` and `conclusion`. All rows must match the configured identity. If the export omits the attempt, obtain a more complete export. MatrixProof never infers it.
 - An unfinished job must have a null conclusion. Unknown statuses or conclusions produce an input error. A repeated job ID also produces an input error. Two different IDs with the same required name count as a duplicate.
 - The tool reads job metadata only. It doesn't execute workflows, parse YAML, merge reruns or inspect artifacts.
