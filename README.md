@@ -2,6 +2,8 @@
 
 Check whether every required GitHub Actions job succeeded on the commit and run attempt you meant to test. MatrixProof compares two local JSON files. It runs offline with Python's standard library and needs no GitHub token.
 
+This is the development preview on `dev`, not a tagged release. The `beta` branch holds reviewed candidates; `main` is reserved for stable versions.
+
 ## Try it
 
 Use Python 3.12 or 3.13. Download the [dev ZIP](https://github.com/Nullary0/MatrixProof/archive/refs/heads/dev.zip), unzip it and open a terminal in the folder containing `matrixproof.py`. If your computer calls Python `py` or `python3`, use that command in place of `python`.
@@ -36,7 +38,7 @@ matrixproof --version
 matrixproof examples/required.json examples/passing.json
 ```
 
-The build uses setuptools. The installed command has no runtime dependencies. You can still run `matrixproof.py` directly.
+The command installs from this folder. Building it may download setuptools, but the installed command has no runtime dependencies. The direct `matrixproof.py` command needs no installation.
 
 ## What a pass means
 
@@ -47,7 +49,7 @@ A successful job can still skip a test step or run zero tests. Check the test lo
 ## Check your own run
 
 1. Decide which jobs the run must include. Use the exact display names from your workflow design, including case, spaces and matrix values. Building this list from the jobs you received would hide missing jobs.
-2. Copy [examples/required.json](examples/required.json) to `local-config.json`. Set the intended run ID, attempt number and full commit SHA from a trusted run record. For pull requests, check which SHA you intend to verify. Use positive integers for the IDs and 40 lowercase hex digits for the SHA.
+2. Copy [examples/required.json](examples/required.json) to `local-config.json`. Set the intended run ID, attempt number and full commit SHA independently of the jobs export. GitHub's [run attempt record](https://docs.github.com/en/rest/actions/workflow-runs#get-a-workflow-run-attempt) provides `id`, `run_attempt` and `head_sha`. Use the run ID (the number in `/actions/runs/ID`), not the workflow run number. For pull requests, check which SHA you intend to verify. Use positive integers for the IDs and 40 lowercase hex digits for the SHA.
 3. Save the complete [GitHub REST jobs response for that attempt](https://docs.github.com/en/rest/actions/workflow-jobs#list-jobs-for-a-workflow-run-attempt) as `jobs.json`. Work with a finished run when possible.
 
 For example, a config for a single required job looks like this.
@@ -61,7 +63,7 @@ For example, a config for a single required job looks like this.
 }
 ```
 
-If you need to download public evidence, replace the uppercase placeholders in this optional command. Use `curl.exe` in Windows PowerShell. This download needs internet access. You can also use an existing export.
+To download public evidence, replace `OWNER` and `REPO` with the repository owner and name. Replace `RUN_ID` and `ATTEMPT` with the run ID and attempt number from your config. Use `curl.exe` in Windows PowerShell. This download needs internet access. You can also use an existing export.
 
 ```sh
 curl -fL "https://api.github.com/repos/OWNER/REPO/actions/runs/RUN_ID/attempts/ATTEMPT/jobs?per_page=100" -o jobs.json
@@ -114,7 +116,7 @@ Save the exact job names in a JSON array, as shown in [examples/job-names.json](
 python matrixproof.py examples/passing.json --manifest examples/job-names.json --run-id 4242 --run-attempt 2 --head-sha 0123456789abcdef0123456789abcdef01234567
 ```
 
-For your own audit, get all three identity values from a trusted run record. Use the manifest flags with the jobs export as the sole positional file. The two-file config command above still works.
+Expect `PASS  4/4 required jobs`. For your own audit, replace the synthetic run ID, attempt and SHA with those from the intended run record. Use the manifest flags with the jobs export as the sole positional file. The two-file config command above still works.
 
 ## Check a paginated export
 
