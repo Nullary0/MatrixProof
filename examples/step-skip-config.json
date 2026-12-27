@@ -1,0 +1,14 @@
+{
+  "run_id": 49449167114,
+  "run_attempt": 1,
+  "head_sha": "f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a",
+  "required_jobs": [
+    "copilot-pull-request-reviewer"
+  ],
+  "required_steps": {
+    "copilot-pull-request-reviewer": [
+      "Initialize",
+      "Validate runner OS"
+    ]
+  }
+}

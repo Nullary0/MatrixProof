@@ -124,6 +124,28 @@ python matrixproof.py examples/passing.json --manifest examples/job-names.json -
 
 Expect `PASS  4/4 required jobs`. For your own audit, replace the synthetic run ID, attempt and SHA with those from the intended run record. Use the manifest flags with the jobs export as the sole positional file. The two-file config command above still works.
 
+## Require steps inside a job
+
+Add an optional `required_steps` object to the combined config. Each key must be an exact name already in `required_jobs`. Each value is a nonempty list of unique, exact step display names from that job. The names-only manifest continues to check jobs.
+
+```json
+"required_steps": {
+  "copilot-pull-request-reviewer": ["Initialize", "Validate runner OS"]
+}
+```
+
+Try the [reduced fixture](examples/step-skip-reduced.json), modeled on a [public job response](https://api.github.com/repos/actions/checkout/actions/jobs/152218017639). It retains selected evidence from one job for demonstration.
+
+```sh
+python matrixproof.py examples/step-skip-config.json examples/step-skip-reduced.json --json
+```
+
+The job concluded `success`, but `Validate runner OS` was `skipped`, so the audit exits 1 and the job result becomes `step_failed`. The JSON report adds `required_steps` within that job's result. Each step result includes the matched step numbers, statuses and conclusions.
+
+For each uniquely matched successful job with step requirements, MatrixProof expects a REST `steps` array. Each row needs a printable name, unique positive integer number, supported status and consistent conclusion. Missing or malformed step evidence exits 2. A valid array with a missing, duplicate, skipped, incomplete or unsuccessful required step exits 1. An unsuccessful or ambiguous job already fails the job check.
+
+REST step conclusions can reflect [continue-on-error](https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#steps-context). They cannot establish the raw step outcome or which tests ran.
+
 ## Check a paginated export
 
 Try the saved pages from [our four-job run](https://github.com/Nullary0/MatrixProof/actions/runs/52057576523). We requested two jobs per page and retained only the fields MatrixProof reads.

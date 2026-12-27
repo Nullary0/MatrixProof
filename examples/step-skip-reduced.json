@@ -1,0 +1,28 @@
+{
+  "total_count": 1,
+  "jobs": [
+    {
+      "id": 152218017639,
+      "name": "copilot-pull-request-reviewer",
+      "run_id": 49449167114,
+      "run_attempt": 1,
+      "head_sha": "f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a",
+      "status": "completed",
+      "conclusion": "success",
+      "steps": [
+        {
+          "number": 2,
+          "name": "Initialize",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "number": 3,
+          "name": "Validate runner OS",
+          "status": "completed",
+          "conclusion": "skipped"
+        }
+      ]
+    }
+  ]
+}

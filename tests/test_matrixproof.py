@@ -165,6 +165,16 @@ class CommandTests(unittest.TestCase):
                 expected = self.invoke(0, "required.json", "passing.json", flag)
                 self.assertEqual(self.invoke(0, "required.json", flag, "passing.json"), expected)
 
+    def test_public_skip_fixture_fails_step_gate(self):
+        args = ("step-skip-config.json", "step-skip-reduced.json")
+        report = json.loads(self.invoke(1, *args, "--json"))
+        self.assertEqual(report["passed"], 0)
+        job, = report["required"]
+        self.assertEqual(job["matches"][0]["conclusion"], "success")
+        self.assertEqual(job["result"], "step_failed")
+        self.assertEqual([step["result"] for step in job["required_steps"]], ["success", "skipped"])
+        self.assertIn('step skipped', self.invoke(1, *args, "--markdown"))
+
     def test_version(self):
         self.assertEqual(self.invoke(0, "--version").strip(), "MatrixProof " + mp.VERSION)
 
@@ -309,3 +319,72 @@ class PageTests(unittest.TestCase):
         self.assertEqual(report["result"], "fail")
         self.assertEqual([r["result"] for r in report["required"]],
                          ["success", "success", "missing", "missing"])
+
+
+class StepTests(unittest.TestCase):
+    def setUp(self):
+        self.config = example("step-skip-config.json")
+        self.export = example("step-skip-reduced.json")
+        self.job = self.export["jobs"][0]
+        self.step = self.job["steps"][1]
+
+    def report(self):
+        return mp.audit(self.config, self.export)
+
+    def test_two_steps_must_both_succeed(self):
+        self.step["conclusion"] = "success"
+        self.assertEqual(self.report()["result"], "pass")
+        self.step["conclusion"] = "failure"
+        report = self.report()
+        self.assertEqual(report["result"], "fail")
+        self.assertEqual(report["required"][0]["required_steps"][1]["result"], "failure")
+
+    def test_renamed_step_is_missing_and_duplicates_are_ambiguous(self):
+        self.step["name"] = "validate runner OS"
+        self.assertEqual(self.report()["required"][0]["required_steps"][1]["result"], "missing")
+        self.step.update(name="Validate runner OS", conclusion="success")
+        self.job["steps"].append(dict(self.step, number=4))
+        self.assertEqual(self.report()["required"][0]["required_steps"][1]["result"], "duplicate")
+
+    def test_steps_array_must_be_available_when_required(self):
+        del self.job["steps"]
+        with self.assertRaisesRegex(mp.InputError, "needs a steps array"):
+            self.report()
+        self.job["steps"] = []
+        report = self.report()
+        self.assertEqual([row["result"] for row in report["required"][0]["required_steps"]],
+                         ["missing", "missing"])
+        self.job["steps"] = {}
+        with self.assertRaises(mp.InputError):
+            self.report()
+
+    def test_malformed_step_evidence(self):
+        for change in ({"status": "bogus"}, {"status": "queued"}, {"conclusion": None},
+                       {"conclusion": []}, {"number": 2}, {"name": ""}):
+            with self.subTest(change=change):
+                self.job["steps"][1] = dict(self.step, **change)
+                with self.assertRaises(mp.InputError):
+                    self.report()
+
+    def test_required_steps_must_reference_required_jobs(self):
+        name = self.job["name"]
+        for requirements in (None, {"other": ["test"]}, {name: []}, {name: ["test", "test"]}):
+            with self.subTest(requirements=requirements):
+                self.config["required_steps"] = requirements
+                with self.assertRaises(mp.InputError):
+                    self.report()
+
+    def test_job_only_ignores_steps_and_keeps_report_shape(self):
+        del self.config["required_steps"]
+        before = self.report()
+        self.assertEqual(before["result"], "pass")
+        self.assertNotIn("required_steps", before["required"][0])
+        self.job["steps"] = None
+        self.assertEqual(self.report(), before)
+
+    def test_unsuccessful_job_keeps_its_job_result(self):
+        self.job["conclusion"] = "failure"
+        del self.job["steps"]
+        job, = self.report()["required"]
+        self.assertEqual(job["result"], "failure")
+        self.assertNotIn("required_steps", job)

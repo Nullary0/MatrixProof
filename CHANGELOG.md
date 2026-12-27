@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.0 (development)
+
+Require exact step names inside selected required jobs through the optional combined config field `required_steps`. The audit fails when a required step is missing, duplicate, skipped, incomplete or unsuccessful. Unavailable or malformed step evidence produces an input error. Job-only reports keep their existing shape.
+
 ## 0.4.1 (development)
 
 Fix an argument-order error when an output flag appears between the config and jobs paths. Add real rerun fixtures showing that an attempt-specific export passes while a mixed-attempt export is rejected.

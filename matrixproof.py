@@ -6,7 +6,7 @@ import re
 from collections import defaultdict
 from pathlib import Path
 
-VERSION = "0.4.1"
+VERSION = "0.5.0"
 MAX_BYTES = 16 * 1024 * 1024
 BINDING = ("run_id", "run_attempt", "head_sha")
 ACTIVE = {"queued", "in_progress", "waiting", "pending", "requested"}
@@ -59,8 +59,9 @@ def valid_name(value):
 
 
 def check_config(config):
-    if not isinstance(config, dict) or set(config) != {*BINDING, "required_jobs"}:
-        raise InputError("config needs exactly run_id, run_attempt, head_sha and required_jobs")
+    fields = {*BINDING, "required_jobs"}
+    if not isinstance(config, dict) or set(config) - {"required_steps"} != fields:
+        raise InputError("config needs run_id, run_attempt, head_sha and required_jobs")
     for key in ("run_id", "run_attempt"):
         if type(config[key]) is not int or config[key] < 1:
             raise InputError(f"config {key} must be a positive integer")
@@ -68,10 +69,20 @@ def check_config(config):
     if not isinstance(sha, str) or not re.fullmatch("[0-9a-f]{40}", sha):
         raise InputError("config head_sha must be 40 lowercase hex digits")
     names = config["required_jobs"]
-    if not isinstance(names, list) or not names or not all(map(valid_name, names)):
+    if not valid_names(names):
         raise InputError("required_jobs must be a nonempty array of printable job names")
     if len(set(names)) != len(names):
         raise InputError("duplicate name in required_jobs")
+    steps = config.get("required_steps", {})
+    if not isinstance(steps, dict) or not steps.keys() <= set(names):
+        raise InputError("required_steps must map required job names to step names")
+    for step_names in steps.values():
+        if not valid_names(step_names) or len(set(step_names)) != len(step_names):
+            raise InputError("each required_steps list needs nonempty, printable, unique step names")
+
+
+def valid_names(names):
+    return isinstance(names, list) and bool(names) and all(map(valid_name, names))
 
 
 def collect_jobs(export):
@@ -116,21 +127,61 @@ def index_jobs(export, config):
             if type(job[key]) is not type(config[key]) or job[key] != config[key]:
                 raise InputError(f"{row} {key} does not match config")
 
-        status = job.get("status")
-        if not isinstance(status, str) or (status != "completed" and status not in ACTIVE):
-            raise InputError(f"{row} missing or unsupported status")
-        if "conclusion" not in job:
-            raise InputError(f"{row} missing conclusion")
-        conclusion = job["conclusion"]
-        if status == "completed":
-            if not isinstance(conclusion, str) or conclusion not in CONCLUSIONS:
-                raise InputError(f"{row} missing or unsupported completed conclusion")
-        elif conclusion is not None:
-            raise InputError(f"{row} unfinished job has a conclusion")
-        groups[job["name"]].append(
-            {"id": job_id, "status": status, "conclusion": conclusion}
-        )
+        check_state(job, row)
+        groups[job["name"]].append(job)
     return groups
+
+
+def check_state(record, label):
+    status = record.get("status")
+    if not isinstance(status, str) or (status != "completed" and status not in ACTIVE):
+        raise InputError(f"{label} missing or unsupported status")
+    if "conclusion" not in record:
+        raise InputError(f"{label} missing conclusion")
+    conclusion = record["conclusion"]
+    if status == "completed":
+        if not isinstance(conclusion, str) or conclusion not in CONCLUSIONS:
+            raise InputError(f"{label} missing or unsupported completed conclusion")
+    elif conclusion is not None:
+        raise InputError(f"{label} unfinished record has a conclusion")
+
+
+def match_result(matches):
+    if not matches:
+        return "missing"
+    if len(matches) > 1:
+        return "duplicate"
+    if matches[0]["status"] != "completed":
+        return "incomplete"
+    return matches[0]["conclusion"]
+
+
+def audit_steps(job, names):
+    steps = job.get("steps")
+    label = f"job #{job['id']}"
+    if not isinstance(steps, list):
+        raise InputError(f"{label} needs a steps array for required step evidence")
+
+    groups = defaultdict(list)
+    seen = set()
+    for i, step in enumerate(steps):
+        row = f"{label} steps[{i}]"
+        if not isinstance(step, dict) or not valid_name(step.get("name")):
+            raise InputError(f"{row} needs a printable step name")
+        number = step.get("number")
+        if type(number) is not int or number < 1 or number in seen:
+            raise InputError(f"{row} needs a unique positive integer step number")
+        seen.add(number)
+        check_state(step, row)
+        groups[step["name"]].append(
+            {key: step[key] for key in ("number", "status", "conclusion")}
+        )
+
+    results = []
+    for name in names:
+        matches = sorted(groups.get(name, []), key=lambda step: step["number"])
+        results.append({"name": name, "result": match_result(matches), "matches": matches})
+    return results
 
 
 def audit(config, export):
@@ -139,15 +190,18 @@ def audit(config, export):
     results = []
     for name in config["required_jobs"]:
         matches = sorted(groups.pop(name, []), key=lambda job: job["id"])
-        if not matches:
-            result = "missing"
-        elif len(matches) > 1:
-            result = "duplicate"
-        elif matches[0]["status"] != "completed":
-            result = "incomplete"
-        else:
-            result = matches[0]["conclusion"]
-        results.append({"name": name, "result": result, "matches": matches})
+        result = match_result(matches)
+        item = {
+            "name": name,
+            "result": result,
+            "matches": [{key: job[key] for key in ("id", "status", "conclusion")} for job in matches],
+        }
+        step_names = config.get("required_steps", {}).get(name)
+        if result == "success" and step_names:
+            item["required_steps"] = audit_steps(matches[0], step_names)
+            if any(step["result"] != "success" for step in item["required_steps"]):
+                item["result"] = "step_failed"
+        results.append(item)
 
     passed = sum(item["result"] == "success" for item in results)
     return {
@@ -173,6 +227,13 @@ def render(report):
         )
         suffix = f"  ({details})" if details else ""
         lines.append(f"{item['result']:16} {json.dumps(item['name'])}{suffix}")
+        for step in item.get("required_steps", []):
+            details = ", ".join(
+                f"#{match['number']} {match['conclusion'] or match['status']}"
+                for match in step["matches"]
+            )
+            suffix = f"  ({details})" if details else ""
+            lines.append(f"  step {step['result']:12} {json.dumps(step['name'])}{suffix}")
     for name in report["extra_jobs"]:
         lines.append(f"{'extra':16} {json.dumps(name)}")
     return "\n".join(lines)

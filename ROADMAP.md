@@ -11,6 +11,8 @@ MatrixProof checks whether an explicit list of GitHub Actions jobs succeeded for
 - [x] An [inactive GitHub Actions example](examples/audit-attempt.yml) collects every page for an explicitly selected attempt and writes an offline audit to the step summary. The audit's exit status determines the step result.
 
 
+- [x] **0.5.0** Opt-in required-step checks distinguish skipped, missing and duplicate steps from unavailable or invalid step evidence. The reduced public example exercises a skipped step inside a successful job. [Issue #1](https://github.com/Nullary0/MatrixProof/issues/1)
+
 ## In development
 
 A controlled check of [dev run 52059512470](https://github.com/Nullary0/MatrixProof/actions/runs/52059512470) began with four successful jobs in attempt 1. We requested a rerun of job `160969039420` (`test (ubuntu-latest, 3.12)`) once, then fetched public REST responses:
@@ -27,7 +29,6 @@ After the request, the attempt-specific jobs endpoint showed a full second attem
 The versions below are proposed checkpoints. Start with the first item and use the findings to decide whether the later items are worth implementing.
 
 - [ ] **Later · Refine diagnostics where real exports expose ambiguity.** Compare text, Markdown and JSON for an incomplete export, a mixed attempt and a failed job. Acceptance check: a maintainer can tell which input to fix from the report, and existing JSON consumers retain their result fields and exit codes.
-- [ ] **Later · Evaluate explicit required-step evidence.** Start only if users need to catch skipped steps within successful jobs and the REST exports carry enough step identity and conclusion data. Acceptance check: a successful job with a skipped required step fails the opt-in check, and missing step data is reported as unavailable. Individual test execution still needs independent evidence such as a test report.
 
 ## Research / validation backlog
 
