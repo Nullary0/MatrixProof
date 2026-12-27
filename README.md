@@ -106,6 +106,16 @@ Try `python matrixproof.py examples/required.json examples/gaps.json --json` to 
 
 Extra jobs appear separately and cannot satisfy a requirement. A failed extra job leaves the required-job result unchanged. Invalid evidence anywhere in the export stops the check.
 
+## Reuse a list of required jobs
+
+Save the exact job names in a JSON array, as shown in [examples/job-names.json](examples/job-names.json). Keep the file across runs and supply the run identity separately. This command uses the synthetic example's values.
+
+```sh
+python matrixproof.py examples/passing.json --manifest examples/job-names.json --run-id 4242 --run-attempt 2 --head-sha 0123456789abcdef0123456789abcdef01234567
+```
+
+For your own audit, get all three identity values from a trusted run record. Use the manifest flags with the jobs export as the sole positional file. The two-file config command above still works.
+
 ## Check a paginated export
 
 Try the saved pages from [our four-job run](https://github.com/Nullary0/MatrixProof/actions/runs/52057576523). We requested two jobs per page and retained only the fields MatrixProof reads.

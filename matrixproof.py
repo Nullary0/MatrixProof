@@ -6,7 +6,7 @@ import re
 from collections import defaultdict
 from pathlib import Path
 
-VERSION = "0.3.0"
+VERSION = "0.4.0"
 MAX_BYTES = 16 * 1024 * 1024
 BINDING = ("run_id", "run_attempt", "head_sha")
 ACTIVE = {"queued", "in_progress", "waiting", "pending", "requested"}
@@ -180,15 +180,32 @@ def render(report):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    parser.add_argument("config", type=Path, help="expected run and required job names (JSON)")
+    parser.add_argument("config", nargs="?", type=Path, help="expected run and required job names (JSON)")
     parser.add_argument("jobs", type=Path, help="REST jobs object or array of pages (JSON)")
+    parser.add_argument("--manifest", type=Path, help="JSON array of required job names")
+    parser.add_argument("--run-id", type=int, help="expected run ID for --manifest")
+    parser.add_argument("--run-attempt", type=int, help="expected attempt for --manifest")
+    parser.add_argument("--head-sha", help="expected commit SHA for --manifest")
     output = parser.add_mutually_exclusive_group()
     output.add_argument("--json", action="store_true", help="write a JSON report")
     output.add_argument("--markdown", action="store_true", help="write a Markdown step summary")
     parser.add_argument("--version", action="version", version=f"MatrixProof {VERSION}")
     args = parser.parse_args()
+    identity = {key: getattr(args, key) for key in BINDING}
+    if args.manifest is not None:
+        if args.config is not None:
+            parser.error("use a config or --manifest, not both")
+        if any(value is None for value in identity.values()):
+            parser.error("--manifest requires --run-id, --run-attempt and --head-sha")
+    elif args.config is None or any(value is not None for value in identity.values()):
+        parser.error("provide a config, or use --manifest with all three identity options")
+
     try:
-        report = audit(read_json(args.config, "config"), read_json(args.jobs, "jobs export"))
+        if args.manifest is not None:
+            config = {**identity, "required_jobs": read_json(args.manifest, "manifest")}
+        else:
+            config = read_json(args.config, "config")
+        report = audit(config, read_json(args.jobs, "jobs export"))
     except InputError as exc:
         report = {"result": "error", "error": str(exc)}
     if args.json:

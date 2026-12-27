@@ -1,0 +1,6 @@
+[
+  "test (ubuntu-latest, 3.12)",
+  "test (ubuntu-latest, 3.13)",
+  "test (windows-latest, 3.12)",
+  "test (windows-latest, 3.13)"
+]

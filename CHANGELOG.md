@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.0 (development)
+
+Reuse a JSON array of required job names with explicit run ID, attempt and commit SHA flags. The existing combined config format remains supported.
+
 ## 0.3.0 (development)
 
 Install the console command with `python -m pip install .`. Use `--markdown` to write a GitHub Actions step summary with job names shown as literal text. The existing report formats and exit codes still work.

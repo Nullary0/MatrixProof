@@ -130,6 +130,35 @@ class CommandTests(unittest.TestCase):
         self.assertEqual(process.stderr, "")
         return process.stdout
 
+    def manifest_args(self):
+        config = example("required.json")
+        return ["--manifest", "job-names.json", "--run-id", str(config["run_id"]),
+                "--run-attempt", str(config["run_attempt"]), "--head-sha", config["head_sha"]]
+
+    def test_manifest_matches_config_output(self):
+        for export, code in (("passing.json", 0), ("gaps.json", 1)):
+            expected = self.invoke(code, "required.json", export, "--json")
+            self.assertEqual(self.invoke(code, export, *self.manifest_args(), "--json"), expected)
+
+    def test_manifest_invalid_binding_or_names(self):
+        for index, value in ((1, "required.json"), (3, "0"), (5, "1"), (7, "bad-sha")):
+            flags = self.manifest_args()
+            flags[index] = value
+            result = self.invoke(2, "passing.json", *flags, "--json")
+            self.assertEqual(json.loads(result)["result"], "error")
+
+    def test_manifest_usage_errors(self):
+        flags = self.manifest_args()
+        cases = [(*flags[:i], *flags[i + 2:]) for i in (2, 4, 6)]
+        cases.extend([("required.json", *flags), ("required.json", *flags[2:]), ()])
+        for options in cases:
+            result = subprocess.run(
+                [sys.executable, str(ROOT / "matrixproof.py"), "passing.json", *options],
+                cwd=EXAMPLES, capture_output=True, text=True, timeout=10,
+            )
+            self.assertEqual(result.returncode, 2)
+            self.assertIn("usage:", result.stderr)
+
     def test_version(self):
         self.assertEqual(self.invoke(0, "--version").strip(), "MatrixProof " + mp.VERSION)
 
