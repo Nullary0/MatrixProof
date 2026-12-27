@@ -11,6 +11,13 @@ MatrixProof checks whether an explicit list of GitHub Actions jobs succeeded for
 
 ## In development
 
+A controlled check of [dev run 52059512470](https://github.com/Nullary0/MatrixProof/actions/runs/52059512470) began with four successful jobs in attempt 1. We requested a rerun of job `160969039420` (`test (ubuntu-latest, 3.12)`) once, then fetched public REST responses:
+
+- [Attempt 2 jobs](https://api.github.com/repos/Nullary0/MatrixProof/actions/runs/52059512470/attempts/2/jobs?per_page=100): four completed, successful jobs with new IDs and `run_attempt: 2`, all bound to the original commit. The trimmed [fixture](examples/rerun-attempt-2.json) passes.
+- [All jobs](https://api.github.com/repos/Nullary0/MatrixProof/actions/runs/52059512470/jobs?filter=all&per_page=100): eight jobs, four from each attempt. The trimmed [fixture](examples/rerun-all.json) is rejected with a `run_attempt` mismatch.
+
+After the request, the attempt-specific jobs endpoint showed a full second attempt. A run-detail request still returned attempt 1; the reason for the discrepancy is unconfirmed. The [GitHub rerun documentation](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs) describes individual job reruns, but we have yet to capture a real subset. Keep the synthetic partial-rerun test and leave the audit rules unchanged until a genuine subset is observed.
+
 - [ ] **Review real partial-rerun evidence.** This is the next validation task. With maintainer approval, use a public test run where only a subset of jobs reruns. Save the attempt-specific responses, retain only the public fields needed for a fixture, and compare with the synthetic tests. A complete export missing required jobs should exit 1. An incomplete page or a mixed-attempt export should exit 2. If GitHub returns a different shape, document it and turn it into a regression case before changing the audit rules.
 
 ## Planned

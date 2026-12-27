@@ -159,6 +159,12 @@ class CommandTests(unittest.TestCase):
             self.assertEqual(result.returncode, 2)
             self.assertIn("usage:", result.stderr)
 
+    def test_output_flag_between_config_and_jobs(self):
+        for flag in ("--json", "--markdown"):
+            with self.subTest(flag=flag):
+                expected = self.invoke(0, "required.json", "passing.json", flag)
+                self.assertEqual(self.invoke(0, "required.json", flag, "passing.json"), expected)
+
     def test_version(self):
         self.assertEqual(self.invoke(0, "--version").strip(), "MatrixProof " + mp.VERSION)
 
@@ -198,6 +204,14 @@ class CommandTests(unittest.TestCase):
         report = json.loads(output)
         self.assertEqual(report["passed"], 4)
         self.assertEqual(report["expected"]["run_id"], 52057576523)
+
+    def test_public_rerun_attempt_only_passes(self):
+        output = self.invoke(0, "run-52059512470-attempt-2.json", "rerun-attempt-2.json", "--json")
+        report = json.loads(output)
+        self.assertEqual(report["passed"], 4)
+        self.assertEqual(report["expected"]["run_attempt"], 2)
+        output = self.invoke(2, "run-52059512470-attempt-2.json", "rerun-all.json", "--json")
+        self.assertIn("run_attempt does not match config", json.loads(output)["error"])
 
     def test_oversize_and_malformed(self):
         with tempfile.TemporaryDirectory() as directory:

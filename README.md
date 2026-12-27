@@ -126,7 +126,16 @@ python matrixproof.py examples/run-52057576523.json examples/pages.json
 
 Expect `PASS  4/4 required jobs`. Each page reports `total_count` of 4. If you supply only the first page, MatrixProof reports an incomplete export and exits 2.
 
-A partial rerun is different. If the selected attempt includes just two jobs and its export accounts for both, the other two required jobs are missing (exit 1). Adding jobs from the first attempt causes an input error (exit 2). Audit each attempt separately.
+A partial rerun is different. If the selected attempt includes just two jobs and its export accounts for both, the other two required jobs are missing (exit 1). This case is covered by synthetic tests.
+
+Our [rerun validation](ROADMAP.md#in-development) recorded four successful jobs in attempt 2. A separate export from the `filter=all` endpoint contained eight jobs across attempts 1 and 2. The first command passes; the second exits 2 because the export mixes attempts.
+
+```sh
+python matrixproof.py examples/run-52059512470-attempt-2.json examples/rerun-attempt-2.json
+python matrixproof.py examples/run-52059512470-attempt-2.json examples/rerun-all.json
+```
+
+Audit each attempt separately. Avoid the `filter=all` endpoint for an attempt-specific audit.
 
 ## Input limits
 

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.1 (development)
+
+Fix an argument-order error when an output flag appears between the config and jobs paths. Add real rerun fixtures showing that an attempt-specific export passes while a mixed-attempt export is rejected.
+
 ## 0.4.0 (development)
 
 Reuse a JSON array of required job names with explicit run ID, attempt and commit SHA flags. The existing combined config format remains supported.

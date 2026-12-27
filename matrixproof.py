@@ -6,7 +6,7 @@ import re
 from collections import defaultdict
 from pathlib import Path
 
-VERSION = "0.4.0"
+VERSION = "0.4.1"
 MAX_BYTES = 16 * 1024 * 1024
 BINDING = ("run_id", "run_attempt", "head_sha")
 ACTIVE = {"queued", "in_progress", "waiting", "pending", "requested"}
@@ -190,7 +190,7 @@ def main():
     output.add_argument("--json", action="store_true", help="write a JSON report")
     output.add_argument("--markdown", action="store_true", help="write a Markdown step summary")
     parser.add_argument("--version", action="version", version=f"MatrixProof {VERSION}")
-    args = parser.parse_args()
+    args = parser.parse_intermixed_args()
     identity = {key: getattr(args, key) for key in BINDING}
     if args.manifest is not None:
         if args.config is not None:
