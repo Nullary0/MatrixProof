@@ -1,0 +1,165 @@
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+import matrixproof as mp
+
+ROOT = Path(__file__).resolve().parents[1]
+EXAMPLES = ROOT / "examples"
+
+
+def example(name):
+    return json.loads((EXAMPLES / name).read_text(encoding="utf-8"))
+
+
+class AuditTests(unittest.TestCase):
+    def setUp(self):
+        self.config = example("required.json")
+        self.export = example("passing.json")
+        self.job = self.export["jobs"][0]
+
+    def test_exact_names_including_case_and_spaces(self):
+        for name in (self.job["name"].upper(), self.job["name"] + " "):
+            self.job["name"] = name
+            report = mp.audit(self.config, self.export)
+            self.assertEqual(report["required"][0]["result"], "missing")
+            self.assertEqual(report["extra_jobs"], [name])
+
+    def test_valid_extra_does_not_change_required_outcome(self):
+        report = mp.audit(self.config, example("cancelled.json"))
+        self.assertEqual(report["result"], "pass")
+        self.assertEqual(report["extra_jobs"], ["test (macos-latest, 3.13)"])
+
+    def test_empty_export_is_missing_all(self):
+        report = mp.audit(self.config, {"total_count": 0, "jobs": []})
+        self.assertEqual(report["result"], "fail")
+        self.assertEqual([r["result"] for r in report["required"]], ["missing"] * 4)
+
+    def test_completed_conclusions(self):
+        for value in ("skipped", "cancelled", "failure", "timed_out", "neutral",
+                      "action_required", "stale", "startup_failure"):
+            with self.subTest(value=value):
+                self.job["conclusion"] = value
+                report = mp.audit(self.config, self.export)
+                self.assertEqual(report["result"], "fail")
+                self.assertEqual(report["required"][0]["result"], value)
+
+    def test_incomplete(self):
+        for status in ("queued", "in_progress", "waiting", "pending", "requested"):
+            self.job.update(status=status, conclusion=None)
+            report = mp.audit(self.config, self.export)
+            self.assertEqual(report["result"], "fail")
+            self.assertEqual(report["required"][0]["result"], "incomplete")
+            self.assertIn(status, mp.render(report))
+
+    def test_duplicates_cannot_pass_even_if_both_successful(self):
+        self.export["jobs"].append(dict(self.job, id=1))
+        self.export["total_count"] += 1
+        report = mp.audit(self.config, self.export)
+        self.assertEqual(report["result"], "fail")
+        first = report["required"][0]
+        self.assertEqual(first["result"], "duplicate")
+        self.assertEqual([job["id"] for job in first["matches"]], [1, 9001])
+
+    def test_same_id_cannot_cover_two_names(self):
+        self.job["id"] = self.export["jobs"][1]["id"]
+        with self.assertRaisesRegex(mp.InputError, "repeats job id"):
+            mp.audit(self.config, self.export)
+
+    def test_mixed_evidence_even_in_extra_jobs(self):
+        for key, value in (("run_id", 9), ("run_attempt", 1), ("head_sha", "a" * 40),
+                           ("run_id", 4242.0), ("run_attempt", "2")):
+            with self.subTest(key=key, value=value):
+                export = example("cancelled.json")
+                export["jobs"][-1][key] = value
+                with self.assertRaisesRegex(mp.InputError, key):
+                    mp.audit(self.config, export)
+
+    def test_every_field_is_required(self):
+        for key in self.job:
+            export = example("passing.json")
+            del export["jobs"][0][key]
+            with self.subTest(key=key), self.assertRaises(mp.InputError):
+                mp.audit(self.config, export)
+
+    def test_unsupported_or_contradictory_evidence(self):
+        for update in ({"status": "in_progress"}, {"status": "done"},
+                       {"conclusion": None}, {"conclusion": "unknown"},
+                       {"id": True}, {"name": "a\nb"}, {"name": []},
+                       {"status": {}}, {"conclusion": []}):
+            self.export["jobs"][0] = dict(self.job, **update)
+            with self.subTest(update=update), self.assertRaises(mp.InputError):
+                mp.audit(self.config, self.export)
+
+    def test_incomplete_and_malformed_exports(self):
+        for export in ([], {}, {"jobs": []}, {"total_count": False, "jobs": []},
+                       {"jobs": [None], "total_count": 1}, {"jobs": {}, "total_count": 0},
+                       dict(self.export, total_count=5), dict(self.export, total_count=3)):
+            with self.assertRaises(mp.InputError):
+                mp.audit(self.config, export)
+
+    def test_config_cannot_be_vacuous_or_ambiguous(self):
+        for values in ({"required_jobs": names} for names in
+                       ([], "test", [" "], [1], ["test", "test"], ["\x1b"])):
+            with self.assertRaises(mp.InputError):
+                mp.audit({**self.config, **values}, self.export)
+        for values in ({"run_id": False}, {"run_attempt": 0}, {"head_sha": "abcdef"},
+                       {"head_sha": "z" * 40}, {"optional_jobs": ["test"]}):
+            with self.assertRaises(mp.InputError):
+                mp.audit({**self.config, **values}, self.export)
+
+    def test_report_independent_of_api_order(self):
+        export = example("gaps.json")
+        before = mp.audit(self.config, export)
+        export["jobs"].reverse()
+        after = mp.audit(self.config, export)
+        self.assertEqual(before, after)
+        self.assertEqual(mp.render(before), mp.render(after))
+
+
+class CommandTests(unittest.TestCase):
+    def invoke(self, code, *args):
+        process = subprocess.run(
+            [sys.executable, str(ROOT / "matrixproof.py"), *args],
+            cwd=EXAMPLES, capture_output=True, text=True, timeout=10,
+        )
+        self.assertEqual(process.returncode, code, process.stderr or process.stdout)
+        self.assertEqual(process.stderr, "")
+        return process.stdout
+
+    def test_version(self):
+        self.assertEqual(self.invoke(0, "--version").strip(), "MatrixProof " + mp.VERSION)
+
+    def test_four_jobs(self):
+        output = self.invoke(0, "required.json", "passing.json")
+        self.assertIn("PASS  4/4 required jobs", output)
+        for os in ("ubuntu-latest", "windows-latest"):
+            for version in ("3.12", "3.13"):
+                self.assertIn(f"test ({os}, {version})", output)
+
+    def test_mac_cancelled(self):
+        output = self.invoke(1, "with-macos.json", "cancelled.json", "--json")
+        report = json.loads(output)
+        self.assertEqual(report["passed"], 4)
+        self.assertEqual(report["required"][-1]["result"], "cancelled")
+
+    def test_gaps(self):
+        args = ("required.json", "gaps.json", "--json")
+        output = self.invoke(1, *args)
+        self.assertEqual(output, self.invoke(1, *args))
+        results = [r["result"] for r in json.loads(output)["required"]]
+        self.assertEqual(results, ["success", "skipped", "duplicate", "missing"])
+
+    def test_input_errors_do_not_echo_file_contents(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "jobs.json"
+            for data in (b'{"jobs":[],"jobs":[],"total_count":0}', b'{"value":NaN}',
+                         b"\xff", b"private text", b"[" * 2000, b"{}"):
+                path.write_bytes(data)
+                report = json.loads(self.invoke(2, "required.json", path, "--json"))
+                self.assertEqual(report["result"], "error")
+                self.assertNotIn("private", report["error"])
+        self.assertIn("cannot read", self.invoke(2, "required.json", path))

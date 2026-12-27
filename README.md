@@ -1,1 +1,86 @@
 # MatrixProof
+
+Check whether every required GitHub Actions job succeeded on the commit and run attempt you meant to test. MatrixProof compares two local JSON files. It runs offline with Python's standard library and needs no GitHub token.
+
+## Try it
+
+Use Python 3.12 or 3.13. Download the [dev ZIP](https://github.com/Nullary0/MatrixProof/archive/refs/heads/dev.zip), unzip it and open a terminal in the folder containing `matrixproof.py`. If your computer calls Python `py` or `python3`, use that command in place of `python`.
+
+Run the four-job example.
+
+```sh
+python matrixproof.py examples/required.json examples/passing.json
+```
+
+You should see `PASS  4/4 required jobs`. Now try a matrix that also requires macOS.
+
+```sh
+python matrixproof.py examples/with-macos.json examples/cancelled.json
+```
+
+The report starts with `FAIL  4/5 required jobs`. The last line tells you why.
+
+```text
+cancelled        "test (macos-latest, 3.13)"  (#9005 cancelled)
+```
+
+Both examples use synthetic data. The four Linux and Windows names match [this project's test workflow](.github/workflows/test.yml). The macOS job exists only in the example.
+
+## What a pass means
+
+GitHub [can show a skipped check as successful](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-jobs-with-conditions). MatrixProof requires exactly one job for each name in your list. Each must have `status: completed` and `conclusion: success` in the export.
+
+A successful job can still skip a test step or run zero tests. Check the test logs or test reports for that evidence. MatrixProof trusts the files you give it. It cannot authenticate an export, inspect which code a step checked out, or tell you whether your list covers every intended combination.
+
+## Check your own run
+
+1. Decide which jobs the run must include. Use the exact display names from your workflow design, including case, spaces and matrix values. Building this list from the jobs you received would hide missing jobs.
+2. Copy [examples/required.json](examples/required.json) to `local-config.json`. Set the intended run ID, attempt number and full commit SHA from a trusted run record. For pull requests, check which SHA you intend to verify. Use positive integers for the IDs and 40 lowercase hex digits for the SHA.
+3. Save the complete [GitHub REST jobs response for that attempt](https://docs.github.com/en/rest/actions/workflow-jobs#list-jobs-for-a-workflow-run-attempt) as `jobs.json`. Work with a finished run when possible.
+
+For example, a config for a single required job looks like this.
+
+```json
+{
+  "run_id": 4242,
+  "run_attempt": 2,
+  "head_sha": "0123456789abcdef0123456789abcdef01234567",
+  "required_jobs": ["test (ubuntu-latest, 3.12)"]
+}
+```
+
+If you need to download public evidence, replace the uppercase placeholders in this optional command. Use `curl.exe` in Windows PowerShell. This download needs internet access. You can also use an existing export.
+
+```sh
+curl -fL "https://api.github.com/repos/OWNER/REPO/actions/runs/RUN_ID/attempts/ATTEMPT/jobs?per_page=100" -o jobs.json
+```
+
+Run the check locally. Add `--json` for machine-readable output.
+
+```sh
+python matrixproof.py local-config.json jobs.json
+python matrixproof.py local-config.json jobs.json --json
+```
+
+## Read the result
+
+| Exit | Result | Meaning |
+| --- | --- | --- |
+| 0 | `pass` | Every required name has one completed, successful job. |
+| 1 | `fail` | At least one required job is missing, duplicated, unfinished or unsuccessful. |
+| 2 | `error` | Input is invalid, unsupported, incomplete or from a different run, attempt or commit. CLI usage errors also exit 2. |
+
+Try `python matrixproof.py examples/required.json examples/gaps.json --json` to see skipped, duplicate and missing jobs together. The report follows config order. Each entry includes the matched job IDs, statuses and conclusions. Duplicate matches appear in job ID order. Unfinished jobs show `incomplete`. Completed jobs keep GitHub's conclusion, including `cancelled`, `failure`, `neutral` and `timed_out`.
+
+Extra jobs appear separately and cannot satisfy a requirement. A failed extra job leaves the required-job result unchanged. Invalid evidence anywhere in the export stops the check.
+
+## Input limits in 0.1.0
+
+- Provide one UTF-8 JSON object with `total_count` equal to the length of `jobs`. GitHub returns at most 100 jobs per page. For larger runs, combine all pages from the same attempt first, keeping the original total. A single partial page, an array of pages and `gh run view --json jobs` are unsupported.
+- Each job needs a positive unique integer `id`, a printable `name`, `run_id`, `run_attempt`, `head_sha`, `status` and `conclusion`. All rows must match the configured identity. If the export omits the attempt, obtain a more complete export. MatrixProof never infers it.
+- An unfinished job must have a null conclusion. Unknown statuses or conclusions produce an input error. A repeated job ID also produces an input error. Two different IDs with the same required name count as a duplicate.
+- The tool reads job metadata only. It doesn't execute workflows, parse YAML, merge reruns or inspect artifacts.
+
+## Project
+
+[Contributing](CONTRIBUTING.md) · [Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md) · [Security](SECURITY.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [MIT license](LICENSE)

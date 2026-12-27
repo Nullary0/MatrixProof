@@ -1,0 +1,50 @@
+{
+  "total_count": 5,
+  "jobs": [
+    {
+      "id": 9001,
+      "run_id": 4242,
+      "run_attempt": 2,
+      "head_sha": "0123456789abcdef0123456789abcdef01234567",
+      "name": "test (ubuntu-latest, 3.12)",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "id": 9002,
+      "run_id": 4242,
+      "run_attempt": 2,
+      "head_sha": "0123456789abcdef0123456789abcdef01234567",
+      "name": "test (ubuntu-latest, 3.13)",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "id": 9003,
+      "run_id": 4242,
+      "run_attempt": 2,
+      "head_sha": "0123456789abcdef0123456789abcdef01234567",
+      "name": "test (windows-latest, 3.12)",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "id": 9004,
+      "run_id": 4242,
+      "run_attempt": 2,
+      "head_sha": "0123456789abcdef0123456789abcdef01234567",
+      "name": "test (windows-latest, 3.13)",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "id": 9005,
+      "run_id": 4242,
+      "run_attempt": 2,
+      "head_sha": "0123456789abcdef0123456789abcdef01234567",
+      "name": "test (macos-latest, 3.13)",
+      "status": "completed",
+      "conclusion": "cancelled"
+    }
+  ]
+}

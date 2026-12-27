@@ -1,0 +1,175 @@
+"""Audit one GitHub Actions job export against explicit requirements."""
+
+import argparse
+import json
+import re
+from collections import defaultdict
+from pathlib import Path
+
+VERSION = "0.1.0"
+BINDING = ("run_id", "run_attempt", "head_sha")
+ACTIVE = {"queued", "in_progress", "waiting", "pending", "requested"}
+CONCLUSIONS = {
+    "success", "failure", "skipped", "cancelled", "timed_out", "neutral",
+    "action_required", "stale", "startup_failure",
+}
+
+
+class InputError(ValueError):
+    """The input cannot support a reliable comparison."""
+
+
+def unique_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise InputError("duplicate JSON key")
+        result[key] = value
+    return result
+
+
+def reject_constant(_):
+    raise InputError("non-finite JSON number")
+
+
+def read_json(path, label):
+    try:
+        return json.loads(
+            path.read_text(encoding="utf-8-sig"),
+            object_pairs_hook=unique_object,
+            parse_constant=reject_constant,
+        )
+    except OSError as exc:
+        raise InputError(f"cannot read {label}") from exc
+    except InputError as exc:
+        raise InputError(f"{label} contains a {exc}") from exc
+    except (ValueError, RecursionError) as exc:
+        raise InputError(f"{label} must contain valid UTF-8 JSON") from exc
+
+
+def valid_name(value):
+    return isinstance(value, str) and value.strip() and value.isprintable()
+
+
+def check_config(config):
+    if not isinstance(config, dict) or set(config) != {*BINDING, "required_jobs"}:
+        raise InputError("config needs exactly run_id, run_attempt, head_sha and required_jobs")
+    for key in ("run_id", "run_attempt"):
+        if type(config[key]) is not int or config[key] < 1:
+            raise InputError(f"config {key} must be a positive integer")
+    sha = config["head_sha"]
+    if not isinstance(sha, str) or not re.fullmatch("[0-9a-f]{40}", sha):
+        raise InputError("config head_sha must be 40 lowercase hex digits")
+    names = config["required_jobs"]
+    if not isinstance(names, list) or not names or not all(map(valid_name, names)):
+        raise InputError("required_jobs must be a nonempty array of printable job names")
+    if len(set(names)) != len(names):
+        raise InputError("duplicate name in required_jobs")
+
+
+def index_jobs(export, config):
+    if not isinstance(export, dict) or not isinstance(export.get("jobs"), list):
+        raise InputError("expected a GitHub REST object with a jobs array")
+    total = export.get("total_count")
+    if type(total) is not int or total < 0:
+        raise InputError("total_count must be a nonnegative integer")
+    if total != len(export["jobs"]):
+        raise InputError(f"incomplete or inconsistent export ({len(export['jobs'])} of {total} jobs)")
+
+    groups = defaultdict(list)
+    seen = set()
+    for i, job in enumerate(export["jobs"]):
+        row = f"jobs[{i}]"
+        if not isinstance(job, dict) or not valid_name(job.get("name")):
+            raise InputError(f"{row} needs a printable job name")
+        job_id = job.get("id")
+        if type(job_id) is not int or job_id < 1:
+            raise InputError(f"{row} needs a positive integer id")
+        if job_id in seen:
+            raise InputError(f"{row} repeats job id {job_id}")
+        seen.add(job_id)
+        for key in BINDING:
+            if key not in job:
+                raise InputError(f"{row} missing {key}")
+            if type(job[key]) is not type(config[key]) or job[key] != config[key]:
+                raise InputError(f"{row} {key} does not match config")
+
+        status = job.get("status")
+        if not isinstance(status, str) or (status != "completed" and status not in ACTIVE):
+            raise InputError(f"{row} missing or unsupported status")
+        if "conclusion" not in job:
+            raise InputError(f"{row} missing conclusion")
+        conclusion = job["conclusion"]
+        if status == "completed":
+            if not isinstance(conclusion, str) or conclusion not in CONCLUSIONS:
+                raise InputError(f"{row} missing or unsupported completed conclusion")
+        elif conclusion is not None:
+            raise InputError(f"{row} unfinished job has a conclusion")
+        groups[job["name"]].append(
+            {"id": job_id, "status": status, "conclusion": conclusion}
+        )
+    return groups
+
+
+def audit(config, export):
+    check_config(config)
+    groups = index_jobs(export, config)
+    results = []
+    for name in config["required_jobs"]:
+        matches = sorted(groups.pop(name, []), key=lambda job: job["id"])
+        if not matches:
+            result = "missing"
+        elif len(matches) > 1:
+            result = "duplicate"
+        elif matches[0]["status"] != "completed":
+            result = "incomplete"
+        else:
+            result = matches[0]["conclusion"]
+        results.append({"name": name, "result": result, "matches": matches})
+
+    passed = sum(item["result"] == "success" for item in results)
+    return {
+        "result": "pass" if passed == len(results) else "fail",
+        "expected": {key: config[key] for key in BINDING},
+        "passed": passed,
+        "required": results,
+        "extra_jobs": sorted(name for name, jobs in groups.items() for _ in jobs),
+    }
+
+
+def render(report):
+    if report["result"] == "error":
+        return f"ERROR  {report['error']}"
+    expected = report["expected"]
+    lines = [
+        f"{report['result'].upper()}  {report['passed']}/{len(report['required'])} required jobs",
+        f"Run {expected['run_id']}  attempt {expected['run_attempt']}  {expected['head_sha']}",
+    ]
+    for item in report["required"]:
+        details = ", ".join(
+            f"#{job['id']} {job['conclusion'] or job['status']}" for job in item["matches"]
+        )
+        suffix = f"  ({details})" if details else ""
+        lines.append(f"{item['result']:16} {json.dumps(item['name'])}{suffix}")
+    for name in report["extra_jobs"]:
+        lines.append(f"{'extra':16} {json.dumps(name)}")
+    return "\n".join(lines)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("config", type=Path, help="expected run and required job names (JSON)")
+    parser.add_argument("jobs", type=Path, help="complete REST jobs response (JSON)")
+    parser.add_argument("--json", action="store_true", help="write a JSON report")
+    parser.add_argument("--version", action="version", version=f"MatrixProof {VERSION}")
+    args = parser.parse_args()
+    try:
+        report = audit(read_json(args.config, "config"), read_json(args.jobs, "jobs export"))
+    except InputError as exc:
+        report = {"result": "error", "error": str(exc)}
+    print(json.dumps(report, sort_keys=True, indent=2) if args.json else render(report))
+    return {"pass": 0, "fail": 1, "error": 2}[report["result"]]
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
