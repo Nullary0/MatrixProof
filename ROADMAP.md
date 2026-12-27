@@ -39,6 +39,16 @@ Research these before adding features. Capture reproducible fixtures, source lin
 - [ ] **Browser report viewer.** Test whether the current Markdown/JSON report is enough for users reviewing releases. If they need a viewer, prototype a static local-only reader with escaped job names; drop if it adds no real decision value.
 - [ ] **Coverage limits and privacy.** Exercise more than 100 jobs, mixed attempts, unexpected status, oversized pages, and names containing punctuation or private identifiers. Document what the report omits; only claim coverage supported by fixtures.
 
+### Research findings — 27 Dec 2026: real required-step evidence
+
+**Decision: opt-in required-step checking is worth prototyping.** A public actions/checkout job returned an overall successful job conclusion, while its step `Validate runner OS` had a completed status and skipped conclusion. Even the skipped step had timestamps. This is a concrete gap for a maintainer requiring a particular step to execute successfully.
+
+The smallest contract is an explicit step display name inside an already-required job's REST steps array; exactly one matching step must be completed and successful. Use the REST step number only for diagnostics, and distinguish skipped, missing or duplicate matches from unavailable/malformed step evidence. Retain the exact existing run/attempt/SHA and job-only semantics when no step requirement is supplied.
+
+Acceptance: completed successful required step passes; the observed skipped step fails opt-in while existing job-only check continues passing; absent steps array is unknown evidence; duplicate names are ambiguous. A REST step conclusion is not raw outcome before continue-on-error and does not prove which tests ran or how many.
+
+Sources: [actual public REST job](https://api.github.com/repos/actions/checkout/actions/jobs/152218017639), [run job page](https://github.com/actions/checkout/actions/runs/49449167114/job/152218017639), [workflow jobs API](https://docs.github.com/en/rest/actions/workflow-jobs#list-jobs-for-a-workflow-run-attempt), [steps context](https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#steps-context).
+
 ## Deferred / out of scope
 
 - [ ] **macOS runner verification.** The cancelled macOS example is synthetic. Claim support after a real macOS job runs the full suite and verifies the installed console command and summary output.
