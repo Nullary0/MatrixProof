@@ -106,9 +106,9 @@ Choose a completed run and enter its run ID, exact attempt and full head SHA as 
 
 | Exit | Result | Meaning |
 | --- | --- | --- |
-| 0 | `pass` | Every required name has one completed, successful job. |
-| 1 | `fail` | At least one required job is missing, duplicated, unfinished or unsuccessful. |
-| 2 | `error` | Input is invalid, unsupported, incomplete or from a different run, attempt or commit. CLI usage errors also exit 2. |
+| 0 | `pass` | Each required job and any configured required steps have exactly one completed, successful match. |
+| 1 | `fail` | At least one required job or configured required step is missing, duplicated, unfinished or unsuccessful. |
+| 2 | `error` | Input is invalid, unsupported, incomplete or from a different run, attempt or commit. Unavailable or malformed required-step evidence and CLI usage errors also exit 2. |
 
 Try `python matrixproof.py examples/required.json examples/gaps.json --json` to see skipped, duplicate and missing jobs together. The report follows config order. Each entry includes the matched job IDs, statuses and conclusions. Duplicate matches appear in job ID order. Unfinished jobs show `incomplete`. Completed jobs keep GitHub's conclusion, including `cancelled`, `failure`, `neutral` and `timed_out`.
 
