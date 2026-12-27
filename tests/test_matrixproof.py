@@ -180,6 +180,44 @@ class CommandTests(unittest.TestCase):
             self.assertIn("line 1, column 3", self.invoke(2, "required.json", path))
 
 
+    def test_markdown_keeps_hostile_names_literal(self):
+        name = chr(96) * 5 + ' <img src="https://example.invalid"> [x](https://example.invalid) @owner'
+        config = example("required.json")
+        jobs = example("passing.json")
+        config["required_jobs"][0] = name
+        jobs["jobs"][0]["name"] = name
+        extra = "~~~ <details> #123 | ![x](https://example.invalid)"
+        jobs["jobs"].append(dict(jobs["jobs"][0], id=9999, name=extra))
+        jobs["total_count"] += 1
+        with tempfile.TemporaryDirectory() as directory:
+            config_path = Path(directory) / "config.json"
+            jobs_path = Path(directory) / "jobs.json"
+            config_path.write_text(json.dumps(config), encoding="utf-8")
+            jobs_path.write_text(json.dumps(jobs), encoding="utf-8")
+            args = (config_path, jobs_path)
+            literal = self.invoke(0, *args)
+            summary = self.invoke(0, *args, "--markdown")
+        expected = ["## MatrixProof", "", *("    " + line for line in literal.splitlines())]
+        self.assertEqual(summary.splitlines(), expected)
+        self.assertIn(json.dumps(name), summary)
+        self.assertIn(json.dumps(extra), summary)
+
+    def test_markdown_preserves_failure_and_error_exit_codes(self):
+        failure = self.invoke(1, "with-macos.json", "cancelled.json", "--markdown")
+        self.assertIn("\n    FAIL  4/5 required jobs", failure)
+        error = self.invoke(2, "required.json", "required.json", "--markdown")
+        self.assertIn("\n    ERROR", error)
+
+    def test_output_formats_are_mutually_exclusive(self):
+        result = subprocess.run(
+            [sys.executable, str(ROOT / "matrixproof.py"),
+             "required.json", "passing.json", "--json", "--markdown"],
+            cwd=EXAMPLES, capture_output=True, text=True, timeout=10,
+        )
+        self.assertEqual(result.returncode, 2)
+        self.assertEqual(result.stdout, "")
+
+
 class PageTests(unittest.TestCase):
     def setUp(self):
         self.config = example("required.json")

@@ -6,7 +6,7 @@ import re
 from collections import defaultdict
 from pathlib import Path
 
-VERSION = "0.2.0"
+VERSION = "0.3.0"
 MAX_BYTES = 16 * 1024 * 1024
 BINDING = ("run_id", "run_attempt", "head_sha")
 ACTIVE = {"queued", "in_progress", "waiting", "pending", "requested"}
@@ -182,14 +182,24 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("config", type=Path, help="expected run and required job names (JSON)")
     parser.add_argument("jobs", type=Path, help="REST jobs object or array of pages (JSON)")
-    parser.add_argument("--json", action="store_true", help="write a JSON report")
+    output = parser.add_mutually_exclusive_group()
+    output.add_argument("--json", action="store_true", help="write a JSON report")
+    output.add_argument("--markdown", action="store_true", help="write a Markdown step summary")
     parser.add_argument("--version", action="version", version=f"MatrixProof {VERSION}")
     args = parser.parse_args()
     try:
         report = audit(read_json(args.config, "config"), read_json(args.jobs, "jobs export"))
     except InputError as exc:
         report = {"result": "error", "error": str(exc)}
-    print(json.dumps(report, sort_keys=True, indent=2) if args.json else render(report))
+    if args.json:
+        print(json.dumps(report, sort_keys=True, indent=2))
+    elif args.markdown:
+        # Indented code keeps job names literal even when they contain Markdown fences.
+        print("## MatrixProof\n")
+        for line in render(report).splitlines():
+            print(f"    {line}")
+    else:
+        print(render(report))
     return {"pass": 0, "fail": 1, "error": 2}[report["result"]]
 
 

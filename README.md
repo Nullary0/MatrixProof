@@ -26,6 +26,18 @@ cancelled        "test (macos-latest, 3.13)"  (#9005 cancelled)
 
 Both examples use synthetic data. The four Linux and Windows names match [this project's test workflow](.github/workflows/test.yml). The macOS job exists only in the example.
 
+## Install the command
+
+From the project folder, run this in your Python environment.
+
+```sh
+python -m pip install .
+matrixproof --version
+matrixproof examples/required.json examples/passing.json
+```
+
+The build uses setuptools. The installed command has no runtime dependencies. You can still run `matrixproof.py` directly.
+
 ## What a pass means
 
 GitHub [can show a skipped check as successful](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-jobs-with-conditions). MatrixProof requires exactly one job for each name in your list. Each must have `status: completed` and `conclusion: success` in the export.
@@ -68,6 +80,20 @@ python matrixproof.py local-config.json jobs.json
 python matrixproof.py local-config.json jobs.json --json
 ```
 
+## Add a GitHub Actions step summary
+
+Once `local-config.json` and `jobs.json` are ready, use this step in a job that has installed MatrixProof.
+
+```yaml
+- name: Audit required jobs
+  shell: bash
+  run: matrixproof local-config.json jobs.json --markdown >> "$GITHUB_STEP_SUMMARY"
+```
+
+`--markdown` writes a heading and a literal report to standard output. The shell appends it to the [GitHub step summary](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-commands#adding-a-job-summary). You can also redirect it to a local Markdown file. The audit's exit code is the same in each format. Choose either `--markdown` or `--json` if you need a specific format.
+
+Job names appear as text in a code block. Anyone with access to the run summary can read them. Use this option only when those names are appropriate for that audience. GitHub limits each step summary to 1 MiB.
+
 ## Read the result
 
 | Exit | Result | Meaning |
@@ -92,7 +118,7 @@ Expect `PASS  4/4 required jobs`. Each page reports `total_count` of 4. If you s
 
 A partial rerun is different. If the selected attempt includes just two jobs and its export accounts for both, the other two required jobs are missing (exit 1). Adding jobs from the first attempt causes an input error (exit 2). Audit each attempt separately.
 
-## Input limits in 0.2.0
+## Input limits
 
 - Each file must be UTF-8 JSON up to 16 MiB. Use one REST response object or a nonempty array of pages. All pages must agree on `total_count`, and the combined number of jobs must match it. Job IDs must be unique across pages. An empty result is valid as one page with zero jobs. `gh run view --json jobs` lacks required fields.
 - Each job needs a positive unique integer `id`, a printable `name`, `run_id`, `run_attempt`, `head_sha`, `status` and `conclusion`. All rows must match the configured identity. If the export omits the attempt, obtain a more complete export. MatrixProof never infers it.

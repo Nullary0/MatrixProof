@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.0 (development)
+
+Install the console command with `python -m pip install .`. Use `--markdown` to write a GitHub Actions step summary with job names shown as literal text. The existing report formats and exit codes still work.
+
 ## 0.2.0 (development)
 
 MatrixProof accepts a JSON array from `gh api --paginate --slurp` as well as a single REST response. It checks totals and job IDs across pages and rejects mixed attempts. Each input file has a 16 MiB limit. Syntax errors include a line and column.

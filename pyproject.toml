@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "matrixproof"
+dynamic = ["version"]
+description = "Audit required GitHub Actions jobs from an offline REST export"
+readme = "README.md"
+requires-python = ">=3.12"
+license = "MIT"
+
+[project.scripts]
+matrixproof = "matrixproof:main"
+
+[tool.setuptools]
+py-modules = ["matrixproof"]
+
+[tool.setuptools.dynamic]
+version = {attr = "matrixproof.VERSION"}

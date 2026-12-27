@@ -27,3 +27,19 @@ jobs:
           python-version: ${{ matrix.python }}
       - name: Run unit and CLI tests
         run: python -m unittest discover -s tests -v
+      - name: Install console command
+        run: python -m pip install .
+      - name: Check installed command outside the checkout
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: |
+          fixtures="$GITHUB_WORKSPACE/examples"
+          matrixproof --version
+          matrixproof "$fixtures/required.json" "$fixtures/passing.json" --markdown >> "$GITHUB_STEP_SUMMARY"
+          printf '\n' >> "$GITHUB_STEP_SUMMARY"
+          status=0
+          matrixproof "$fixtures/with-macos.json" "$fixtures/cancelled.json" --markdown >> "$GITHUB_STEP_SUMMARY" || status=$?
+          test "$status" -eq 1
+          status=0
+          matrixproof "$fixtures/required.json" "$fixtures/required.json" --json || status=$?
+          test "$status" -eq 2
