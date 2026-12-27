@@ -96,6 +96,12 @@ Once `local-config.json` and `jobs.json` are ready, use this step in a job that 
 
 Job names appear as text in a code block. Anyone with access to the run summary can read them. Use this option only when those names are appropriate for that audience. GitHub limits each step summary to 1 MiB.
 
+### Audit an earlier run on demand
+
+The [inactive workflow example](examples/audit-attempt.yml) downloads all jobs for one attempt in the same repository. It audits the export against the checked-in list and appends the report to the run summary. To use it in a MatrixProof checkout, copy it into `.github/workflows/` and adapt [the job list](examples/job-names.json) to your workflow. The example uses the runner's built-in token with read permissions. It needs a version of GitHub CLI that supports `--slurp` and no custom secret.
+
+Choose a completed run and enter its run ID, exact attempt and full head SHA as workflow inputs. Use the SHA you intended to audit from a trusted run record. Job names come from the manifest in the audit checkout. If the download fails, the step stops before auditing. Once the download succeeds, the audit's exit code determines the step result.
+
 ## Read the result
 
 | Exit | Result | Meaning |

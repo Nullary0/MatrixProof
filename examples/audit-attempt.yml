@@ -1,0 +1,53 @@
+# Copy to .github/workflows/ to enable this example.
+name: Audit a completed Actions attempt
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: ID of the run to audit
+        required: true
+        type: string
+      run_attempt:
+        description: Attempt number of the run to audit
+        required: true
+        type: string
+      head_sha:
+        description: Full lowercase commit SHA expected for that run
+        required: true
+        type: string
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - run: python -m pip install .
+      - name: Collect exact attempt and audit required jobs
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AUDIT_RUN: ${{ inputs.run_id }}
+          AUDIT_ATTEMPT: ${{ inputs.run_attempt }}
+          AUDIT_SHA: ${{ inputs.head_sha }}
+        run: |
+          if ! [[ "$AUDIT_RUN" =~ ^[1-9][0-9]*$ && "$AUDIT_ATTEMPT" =~ ^[1-9][0-9]*$ && "$AUDIT_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "Supply a positive run ID and attempt and a 40-digit lowercase commit SHA." >&2
+            exit 2
+          fi
+          jobs=$(mktemp)
+          trap 'rm -f -- "$jobs"' EXIT
+          gh api --paginate --slurp \
+            "repos/$GITHUB_REPOSITORY/actions/runs/$AUDIT_RUN/attempts/$AUDIT_ATTEMPT/jobs?per_page=100" > "$jobs"
+          matrixproof "$jobs" --manifest examples/job-names.json \
+            --run-id "$AUDIT_RUN" --run-attempt "$AUDIT_ATTEMPT" --head-sha "$AUDIT_SHA" \
+            --markdown >> "$GITHUB_STEP_SUMMARY"
