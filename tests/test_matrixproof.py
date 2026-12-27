@@ -175,6 +175,45 @@ class CommandTests(unittest.TestCase):
         self.assertEqual([step["result"] for step in job["required_steps"]], ["success", "skipped"])
         self.assertIn('step skipped', self.invoke(1, *args, "--markdown"))
 
+    def test_manifest_object_matches_combined_reports(self):
+        cases = [
+            ("required.json", "passing.json", 0),
+            ("step-skip-config.json", "step-skip-reduced.json", 1),
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            manifest = Path(directory) / "manifest.json"
+            jobs = Path(directory) / "jobs.json"
+            for config_file, export_file, code in cases:
+                config = example(config_file)
+                manifest.write_text(json.dumps({
+                    key: value for key, value in config.items() if key.startswith("required_")
+                }), encoding="utf-8")
+                flags = ["--manifest", manifest, "--run-id", str(config["run_id"]),
+                         "--run-attempt", str(config["run_attempt"]), "--head-sha", config["head_sha"]]
+                for output in ((), ("--json",), ("--markdown",)):
+                    expected = self.invoke(code, config_file, export_file, *output)
+                    self.assertEqual(self.invoke(code, export_file, *flags, *output), expected)
+                if code == 1:
+                    export = example(export_file)
+                    export["jobs"][0]["steps"][1]["conclusion"] = "success"
+                    jobs.write_text(json.dumps(export), encoding="utf-8")
+                    self.assertEqual(self.invoke(0, config_file, jobs), self.invoke(0, jobs, *flags))
+                    del export["jobs"][0]["steps"]
+                    jobs.write_text(json.dumps(export), encoding="utf-8")
+                    self.assertEqual(self.invoke(2, config_file, jobs), self.invoke(2, jobs, *flags))
+
+    def test_manifest_object_rejects_identity_or_invalid_requirements(self):
+        with tempfile.TemporaryDirectory() as directory:
+            manifest = Path(directory) / "manifest.json"
+            flags = self.manifest_args()
+            flags[1] = manifest
+            config = example("required.json")
+            for requirements in (config, {"required_steps": {}},
+                                 {"required_jobs": config["required_jobs"], "required_steps": {"wrong": ["step"]}}):
+                manifest.write_text(json.dumps(requirements), encoding="utf-8")
+                report = json.loads(self.invoke(2, "passing.json", *flags, "--json"))
+                self.assertEqual(report["result"], "error")
+
     def test_version(self):
         self.assertEqual(self.invoke(0, "--version").strip(), "MatrixProof " + mp.VERSION)
 

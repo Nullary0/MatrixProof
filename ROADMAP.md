@@ -13,6 +13,8 @@ MatrixProof checks whether an explicit list of GitHub Actions jobs succeeded for
 
 - [x] **0.5.0** Opt-in required-step checks distinguish skipped, missing and duplicate steps from unavailable or invalid step evidence. The reduced public example exercises a skipped step inside a successful job. [Issue #1](https://github.com/Nullary0/MatrixProof/issues/1)
 
+- [x] **0.6.0** Reuse job and step requirements across run identities with a [manifest object](examples/step-manifest.json). The inactive Actions example can use either manifest format.
+
 ## In development
 
 A controlled check of [dev run 52059512470](https://github.com/Nullary0/MatrixProof/actions/runs/52059512470) began with four successful jobs in attempt 1. We requested a rerun of job `160969039420` (`test (ubuntu-latest, 3.12)`) once, then fetched public REST responses:

@@ -24,6 +24,9 @@ jobs:
   audit:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    env:
+      # To require steps, point this to a checked-in object like examples/step-manifest.json.
+      AUDIT_MANIFEST: examples/job-names.json
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -48,6 +51,6 @@ jobs:
           trap 'rm -f -- "$jobs"' EXIT
           gh api --paginate --slurp \
             "repos/$GITHUB_REPOSITORY/actions/runs/$AUDIT_RUN/attempts/$AUDIT_ATTEMPT/jobs?per_page=100" > "$jobs"
-          matrixproof "$jobs" --manifest examples/job-names.json \
+          matrixproof "$jobs" --manifest "$AUDIT_MANIFEST" \
             --run-id "$AUDIT_RUN" --run-attempt "$AUDIT_ATTEMPT" --head-sha "$AUDIT_SHA" \
             --markdown >> "$GITHUB_STEP_SUMMARY"

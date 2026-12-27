@@ -100,7 +100,7 @@ Job names appear as text in a code block. Anyone with access to the run summary 
 
 The [inactive workflow example](examples/audit-attempt.yml) downloads all jobs for one attempt in the same repository. It audits the export against the checked-in list and appends the report to the run summary. To use it in a MatrixProof checkout, copy it into `.github/workflows/` and adapt [the job list](examples/job-names.json) to your workflow. The example uses the runner's built-in token with read permissions. It needs a version of GitHub CLI that supports `--slurp` and no custom secret.
 
-Choose a completed run and enter its run ID, exact attempt and full head SHA as workflow inputs. Use the SHA you intended to audit from a trusted run record. Job names come from the manifest in the audit checkout. If the download fails, the step stops before auditing. Once the download succeeds, the audit's exit code determines the step result.
+Choose a completed run and enter its run ID, exact attempt and full head SHA as workflow inputs. Use the SHA you intended to audit from a trusted run record. Set `AUDIT_MANIFEST` in the example to use a checked-in manifest with job names and optional step requirements. If the download fails, the step stops before auditing. Once the download succeeds, the audit's exit code determines the step result.
 
 ## Read the result
 
@@ -126,7 +126,7 @@ Expect `PASS  4/4 required jobs`. For your own audit, replace the synthetic run 
 
 ## Require steps inside a job
 
-Add an optional `required_steps` object to the combined config. Each key must be an exact name already in `required_jobs`. Each value is a nonempty list of unique, exact step display names from that job. The names-only manifest continues to check jobs.
+Add an optional `required_steps` object to the combined config. Each key must be an exact name already in `required_jobs`. Each value is a nonempty list of unique, exact step display names from that job. To reuse the same requirements across runs, put `required_jobs` and `required_steps` in a [manifest object](examples/step-manifest.json) and pass the run ID, attempt, and SHA as flags. The manifest object accepts only those two keys, with `required_steps` optional. A JSON array still works for job-only checks.
 
 ```json
 "required_steps": {
@@ -138,6 +138,12 @@ Try the [reduced fixture](examples/step-skip-reduced.json), modeled on a [public
 
 ```sh
 python matrixproof.py examples/step-skip-config.json examples/step-skip-reduced.json --json
+```
+
+The equivalent manifest command produces the same report and exit code.
+
+```sh
+python matrixproof.py examples/step-skip-reduced.json --manifest examples/step-manifest.json --run-id 49449167114 --run-attempt 1 --head-sha f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a --json
 ```
 
 The job concluded `success`, but `Validate runner OS` was `skipped`, so the audit exits 1 and the job result becomes `step_failed`. The JSON report adds `required_steps` within that job's result. Each step result includes the matched step numbers, statuses and conclusions.

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.0 (development)
+
+Reuse job and step requirements in a manifest object with explicit run identity flags. The array manifest and combined config still work. The inactive Actions example accepts either manifest format.
+
 ## 0.5.0 (development)
 
 Require exact step names inside selected required jobs through the optional combined config field `required_steps`. The audit fails when a required step is missing, duplicate, skipped, incomplete or unsuccessful. Unavailable or malformed step evidence produces an input error. Job-only reports keep their existing shape.

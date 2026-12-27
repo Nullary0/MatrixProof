@@ -6,7 +6,7 @@ import re
 from collections import defaultdict
 from pathlib import Path
 
-VERSION = "0.5.0"
+VERSION = "0.6.0"
 MAX_BYTES = 16 * 1024 * 1024
 BINDING = ("run_id", "run_attempt", "head_sha")
 ACTIVE = {"queued", "in_progress", "waiting", "pending", "requested"}
@@ -239,11 +239,21 @@ def render(report):
     return "\n".join(lines)
 
 
+def manifest_config(path, identity):
+    requirements = read_json(path, "manifest")
+    if isinstance(requirements, list):
+        requirements = {"required_jobs": requirements}
+    if (not isinstance(requirements, dict) or "required_jobs" not in requirements
+            or requirements.keys() - {"required_jobs", "required_steps"}):
+        raise InputError("manifest needs a job-name array or an object with required_jobs and optional required_steps")
+    return {**identity, **requirements}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("config", nargs="?", type=Path, help="expected run and required job names (JSON)")
     parser.add_argument("jobs", type=Path, help="REST jobs object or array of pages (JSON)")
-    parser.add_argument("--manifest", type=Path, help="JSON array of required job names")
+    parser.add_argument("--manifest", type=Path, help="JSON array of job names or object with job and step requirements")
     parser.add_argument("--run-id", type=int, help="expected run ID for --manifest")
     parser.add_argument("--run-attempt", type=int, help="expected attempt for --manifest")
     parser.add_argument("--head-sha", help="expected commit SHA for --manifest")
@@ -263,7 +273,7 @@ def main():
 
     try:
         if args.manifest is not None:
-            config = {**identity, "required_jobs": read_json(args.manifest, "manifest")}
+            config = manifest_config(args.manifest, identity)
         else:
             config = read_json(args.config, "config")
         report = audit(config, read_json(args.jobs, "jobs export"))
