@@ -294,6 +294,25 @@ class CommandTests(unittest.TestCase):
         self.assertIn(json.dumps(name), summary)
         self.assertIn(json.dumps(extra), summary)
 
+    def test_identity_mismatch_reports_expected_and_observed_values(self):
+        args = ("run-52059512470-attempt-2.json", "rerun-all.json")
+        for output in ((), ("--json",), ("--markdown",)):
+            report = self.invoke(2, *args, *output)
+            self.assertRegex(report, r"job #\d+")
+            self.assertIn("run_attempt does not match config (expected 2, found 1)", report)
+
+    def test_invalid_identity_does_not_echo_untrusted_values(self):
+        export = example("passing.json")
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "jobs.json"
+            for field in ("run_id", "run_attempt", "head_sha"):
+                export["jobs"][0][field] = "example-invalid-value"
+                path.write_text(json.dumps(export), encoding="utf-8")
+                report = self.invoke(2, "required.json", path, "--json")
+                self.assertIn(f"invalid {field}", report)
+                self.assertNotIn("example-invalid-value", report)
+                export["jobs"][0][field] = example("required.json")[field]
+
     def test_markdown_preserves_failure_and_error_exit_codes(self):
         failure = self.invoke(1, "with-macos.json", "cancelled.json", "--markdown")
         self.assertIn("\n    FAIL  4/5 required jobs", failure)

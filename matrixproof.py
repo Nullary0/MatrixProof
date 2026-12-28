@@ -124,8 +124,19 @@ def index_jobs(export, config):
         for key in BINDING:
             if key not in job:
                 raise InputError(f"{row} missing {key}")
-            if type(job[key]) is not type(config[key]) or job[key] != config[key]:
-                raise InputError(f"{row} {key} does not match config")
+            actual = job[key]
+            expected = config[key]
+            if key == "head_sha":
+                valid = isinstance(actual, str) and re.fullmatch("[0-9a-f]{40}", actual)
+            else:
+                valid = type(actual) is int and actual > 0
+            if not valid:
+                raise InputError(f"{row} has invalid {key}")
+            if actual != expected:
+                raise InputError(
+                    f"{row} (job #{job_id}) {key} does not match config "
+                    f"(expected {expected}, found {actual})"
+                )
 
         check_state(job, row)
         groups[job["name"]].append(job)
