@@ -164,7 +164,7 @@ Expect `PASS  4/4 required jobs`. Each page reports `total_count` of 4. If you s
 
 A partial rerun is different. If the selected attempt includes just two jobs and its export accounts for both, the other two required jobs are missing (exit 1). This case is covered by synthetic tests.
 
-Our [rerun validation](ROADMAP.md#in-development) recorded four successful jobs in attempt 2. A separate export from the `filter=all` endpoint contained eight jobs across attempts 1 and 2. The first command passes; the second exits 2 because the export mixes attempts.
+Our [rerun validation](ROADMAP.md#in-development) recorded four successful jobs in attempt 2. A separate export from the `filter=all` endpoint contained eight jobs across attempts 1 and 2. The first command passes. The second exits 2 and reports the job ID and the expected and observed attempt numbers. Export jobs for the intended attempt to resolve the mismatch.
 
 ```sh
 python matrixproof.py examples/run-52059512470-attempt-2.json examples/rerun-attempt-2.json
