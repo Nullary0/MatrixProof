@@ -1,4 +1,5 @@
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -293,6 +294,25 @@ class CommandTests(unittest.TestCase):
         self.assertEqual(summary.splitlines(), expected)
         self.assertIn(json.dumps(name), summary)
         self.assertIn(json.dumps(extra), summary)
+
+    def test_rejects_directory_and_missing_file(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory)
+            self.assertIn("regular JSON file", self.invoke(2, "required.json", path))
+            self.assertIn("cannot read jobs export", self.invoke(2, "required.json", path / "absent.json"))
+
+    @unittest.skipUnless(hasattr(os, "mkfifo"), "named pipe fixture requires POSIX")
+    def test_named_pipe_returns_without_waiting_for_writer(self):
+        with tempfile.TemporaryDirectory() as directory:
+            pipe = Path(directory) / "jobs.json"
+            os.mkfifo(pipe)
+            result = subprocess.run(
+                [sys.executable, str(ROOT / "matrixproof.py"), "required.json", pipe, "--json"],
+                cwd=EXAMPLES, capture_output=True, text=True, timeout=3,
+            )
+            self.assertEqual(result.returncode, 2, result.stderr)
+            self.assertEqual(json.loads(result.stdout)["error"],
+                             "jobs export: expected a regular JSON file")
 
     def test_markdown_preserves_failure_and_error_exit_codes(self):
         failure = self.invoke(1, "with-macos.json", "cancelled.json", "--markdown")
