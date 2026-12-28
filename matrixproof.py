@@ -2,7 +2,9 @@
 
 import argparse
 import json
+import os
 import re
+import stat
 from collections import defaultdict
 from pathlib import Path
 
@@ -33,9 +35,18 @@ def reject_constant(_):
     raise InputError("non-finite JSON number")
 
 
+def open_without_waiting(path, flags):
+    # On POSIX, a file replaced by a FIFO between stat and open must not block.
+    return os.open(path, flags | getattr(os, "O_NONBLOCK", 0))
+
+
 def read_json(path, label):
     try:
-        with path.open("rb") as stream:
+        if not stat.S_ISREG(path.stat().st_mode):
+            raise InputError("expected a regular JSON file")
+        with open(path, "rb", opener=open_without_waiting) as stream:
+            if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+                raise InputError("expected a regular JSON file")
             data = stream.read(MAX_BYTES + 1)
         if len(data) > MAX_BYTES:
             raise InputError(f"exceeds the {MAX_BYTES}-byte limit")

@@ -175,7 +175,7 @@ Audit each attempt separately. Avoid the `filter=all` endpoint for an attempt-sp
 
 ## Input limits
 
-- Each file must be UTF-8 JSON up to 16 MiB. Use one REST response object or a nonempty array of pages. All pages must agree on `total_count`, and the combined number of jobs must match it. Job IDs must be unique across pages. An empty result is valid as one page with zero jobs. `gh run view --json jobs` lacks required fields.
+- Save each input as a regular UTF-8 JSON file up to 16 MiB. Directories and named pipes return an input error. Use one REST response object or a nonempty array of pages. All pages must agree on `total_count`, and the combined number of jobs must match it. Job IDs must be unique across pages. An empty result is valid as one page with zero jobs. `gh run view --json jobs` lacks required fields.
 - Each job needs a positive unique integer `id`, a printable `name`, `run_id`, `run_attempt`, `head_sha`, `status` and `conclusion`. All rows must match the configured identity. If the export omits the attempt, obtain a more complete export. MatrixProof never infers it.
 - An unfinished job must have a null conclusion. Unknown statuses or conclusions produce an input error. A repeated job ID also produces an input error. Two different IDs with the same required name count as a duplicate.
 - The tool reads job metadata only. It doesn't execute workflows, parse YAML, merge reruns or inspect artifacts.
